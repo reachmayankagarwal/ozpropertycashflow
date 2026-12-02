@@ -100,6 +100,8 @@ svg text{fill:var(--muted);font:11px var(--mono)}
         <h2>Construction period</h2>
         <p class="sub">The bank pays for the land first, then releases money to the builder in stages, so the loan and your interest grow until handover. Nothing is deductible and there is no rent until the property is available to rent.</p>
         <div id="constr"></div>
+        <h3 style="font-size:13px;margin:14px 0 6px">Draw schedule</h3>
+        <div id="drawEd"></div>
       </section>
       <section>
         <div class="bar">
@@ -203,20 +205,46 @@ function buildRail(){
       render();
     });
   }
-  const load=P=>{Object.assign(S,P);for(const g of GROUPS)for(const [k] of g.f) if(k!=='bracket') $('in_'+k).value=S[k];render();};
+  const load=P=>{Object.assign(S,P,{stages:[]});for(const g of GROUPS)for(const [k] of g.f) if(k!=='bracket') $('in_'+k).value=S[k];buildDrawEd();render();};
   $('resetC').onclick=()=>load(DEFAULTS);
+}
+
+function buildDrawEd(){
+  const K=compute(S).construction, el=$('drawEd');
+  const custom=S.drawMode==='custom';
+  let h=`<div class="field"><label for="in_drawMode">Schedule</label><div class="inp"><select id="in_drawMode"><option value="auto"${custom?'':' selected'}>Typical progress payments</option><option value="custom"${custom?' selected':''}>My lender's schedule</option></select></div></div>`;
+  if(custom){
+    h+=`<p class="sub" style="margin:6px 0">Enter each progress payment from your builder contract. Month counts from settlement (month 1 is the land settlement). Percentages are shares of the build contract and are scaled to add to 100%.</p><div class="tw"><table><thead><tr><th>Stage</th><th>Month</th><th>% of build</th><th></th></tr></thead><tbody>`;
+    h+=S.stages.map((x,ix)=>`<tr><td><input data-k="name" data-i="${ix}" type="text" value="${String(x.name).replace(/"/g,'&quot;')}" style="width:100%;text-align:left"></td><td><input data-k="month" data-i="${ix}" type="number" min="1" step="1" value="${x.month}" style="width:70px"></td><td><input data-k="pct" data-i="${ix}" type="number" min="0" step="0.5" value="${x.pct}" style="width:70px"></td><td><button data-rm="${ix}" aria-label="Remove stage">Remove</button></td></tr>`).join('');
+    h+=`</tbody></table></div><p class="sub" style="margin:6px 0"><button id="addStage">Add stage</button> <span id="pctWarn"></span></p>`;
+  }
+  el.innerHTML=h;
+  $('in_drawMode').onchange=e=>{
+    S.drawMode=e.target.value;
+    if(S.drawMode==='custom') S.stages=K.stages.map(x=>({name:x.name,month:x.month,pct:Math.round(x.pct*10)/10}));
+    buildDrawEd(); render();
+  };
+  if(custom){
+    el.querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('input',()=>{
+      const x=S.stages[+inp.dataset.i], k=inp.dataset.k;
+      x[k]=k==='name'?inp.value:(parseFloat(inp.value)||0); render();
+    }));
+    el.querySelectorAll('button[data-rm]').forEach(b=>b.onclick=()=>{ if(S.stages.length>1){S.stages.splice(+b.dataset.rm,1); buildDrawEd(); render();} });
+    $('addStage').onclick=()=>{ S.stages.push({name:'Stage '+(S.stages.length+1),month:Math.max(1,K.H),pct:0}); buildDrawEd(); render(); };
+  }
 }
 
 function constr(c){
   const K=c.construction, sec=$('constrSec');
   sec.style.display=K.on?'':'none';
   if(!K.on){ $('constr').innerHTML=''; return; }
-  const stages=[['Land settles',1,K.landDraw/c.loan0],...STAGES.map(([f,p],ix)=>[['Deposit','Base / slab','Frame','Lock-up','Fixing','Completion'][ix],K.L+1+Math.round(f*(K.B-1)),p*K.buildLoan/c.loan0])];
+  const stages=[['Land settles',1,K.landDraw/c.loan0],...K.stages.map(x=>[x.name,x.month,x.pct/100*K.buildLoan/c.loan0])];
   let cum=0;
   const rows=stages.map(([n,mo,sh])=>{cum+=sh;const bal=c.loan0*cum;return `<tr><td>${n}</td><td>Month ${mo}</td><td>${fmt(c.loan0*sh)}</td><td>${fmt(bal)}</td><td>${fmt(bal*S.rate/100/12)}</td></tr>`;}).join('');
   const T=K.H+(K.R-K.H), pct1=x=>(x/T*100).toFixed(1)+'%';
   const bar=`<div style="display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 4px;font-size:11px;line-height:22px;text-align:center;color:#fff"><div style="flex:${K.L};background:#8b7e5a;min-width:0">Land</div><div style="flex:${K.B};background:#3b6ea5;min-width:0">Building</div>${K.R>K.H?`<div style="flex:${K.R-K.H};background:#6a8f5c;min-width:0">Tenant</div>`:''}</div>`;
   $('constr').innerHTML=bar+`<p class="sub" style="margin:0 0 8px">Settlement, then ${K.L} months land only, ${K.B} months build, handover in month ${K.H}${K.R>K.H?`, rent from month ${K.R+1}`:''}. Interest paid before handover: <b>${fmt(K.interest)}</b>.</p><div class="tw"><table><thead><tr><th>Stage</th><th>When</th><th>Drawn</th><th>Loan after</th><th>Interest per month</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const w=$('pctWarn'); if(w) w.textContent=Math.abs(K.pctTotal-100)>0.05?`Stages add to ${K.pctTotal.toFixed(1)}%, scaled to 100%.`:'';
 }
 
 function tiles(c){
@@ -225,7 +253,7 @@ function tiles(c){
   const T=[
    ['Cash required',fmt(c.cashRequired),`Deposit ${fmt(c.deposit)} + stamp duty ${fmt(c.duty)}${S.otherPurchase?' + costs '+fmt(S.otherPurchase):''}${S.grant?' - grant':''}`],
    ['Year 1 after tax, per week',`<span class="${y1.weekly<0?'neg':'pos'}">${fmt(y1.weekly)}</span>`,`Before tax ${fmt(y1.pretax/52)} per week`],
-   ...(c.construction.on?[['Costs before rent starts',fmt(c.construction.holding),`Interest ${fmt(c.construction.interest)} plus rates and fees, no tax credit. Rent starts month ${c.construction.R+1}`]]:[]),
+   ...(c.construction.on?[['Cash to carry to handover',fmt(c.cashToHandover),`Cash required ${fmt(c.cashRequired)} plus ${fmt(c.construction.holding)} of interest (${fmt(c.construction.interest)}), rates and fees paid before handover, no tax credit. Rent starts month ${c.construction.R+1}`]]:[]),
    ['Gross / net yield',`${pct(c.grossYield,2)} / ${pct(c.netYield,2)}`,'Full-rent year, on purchase price'],
    ['Pre-tax cash flow positive',c.breakEvenPre?`Year ${c.breakEvenPre}`:'Not in 15 yrs',c.breakEvenAfter?`After tax from year ${c.breakEvenAfter}`:'Before tax; never positive after tax'],
    [`Equity, year ${e.year}`,fmt(c.rows[e.year-1].equity),`Value ${fmt(e.sale)} less loan ${fmt(c.rows[e.year-1].loan)}`],
@@ -319,7 +347,7 @@ function checks(c){
   else if(S.ioYears>0 && S.ioYears<15) L.push([0,`<b>Interest-only ends after year ${S.ioYears}</b>, then repayments switch to principal and interest over the remaining ${S.termYears-S.ioYears} years. The jump is visible in the projection. Only the interest part is deductible.`]);
   if(S.lvr>80 && S.lmi===0) L.push([1,`<b>Loan above 80% of value with no mortgage insurance entered.</b> Lenders usually charge LMI here. It is added to the loan and deducted over ${S.bcYears} years for an investment property.`]);
   const K=c.construction;
-  if(K.on) L.push([0,`<b>Construction period: ${K.L} months on land only, then ${K.B} months building.</b> Interest is charged on what the bank has paid out so far: ${fmt(K.landDraw)} for the land, rising to ${fmt(c.loan0)} at completion as the builder is paid in stages (5% deposit, then 15%, 20%, 25%, 20% and 15% of the build, spread across the build period). The loan is drawn in the same ratio as land and build in the price, which is an estimate: check your lender's progress payment schedule. Interest, rates, land tax and fees paid before the home is available to rent total ${fmt(K.holding)} and are treated as not deductible, which is the usual position for a home still under construction. They are not added to the CGT cost base here, so ask your accountant whether to claim them there. Rent, landlord insurance, depreciation and borrowing cost deductions start at handover (month ${K.H}), and rent after ${K.R-K.H} month${K.R-K.H===1?'':'s'} to find a tenant. Your cash required excludes these holding costs, so keep a buffer for them.`]);
+  if(K.on) L.push([0,`<b>Construction period: ${K.L} months on land only, then ${K.B} months building.</b> Interest is charged on what the bank has paid out so far: ${fmt(K.landDraw)} for the land, rising to ${fmt(c.loan0)} at completion as the builder is paid in stages (5% deposit, then 15%, 20%, 25%, 20% and 15% of the build, spread across the build period). The loan is drawn in the same ratio as land and build in the price, which is an estimate: check your lender's progress payment schedule. Interest, rates, land tax and fees paid before the home is available to rent total ${fmt(K.holding)} and are treated as not deductible, which is the usual position for a home still under construction. They are not added to the CGT cost base here, so ask your accountant whether to claim them there. Rent, landlord insurance, depreciation and borrowing cost deductions start at handover (month ${K.H}), and rent after ${K.R-K.H} month${K.R-K.H===1?'':'s'} to find a tenant. Cash required is the money at settlement; the "cash to carry to handover" tile adds these holding costs, and the projection and IRR already include them as cash out.`]);
   else L.push([0,`<b>No construction period.</b> The whole loan is drawn on day one and rent starts after ${K.R} month${K.R===1?'':'s'}. For a house and land package that is not built yet, set a build period in months.`]);
   if(K.on && S.ioYears*12<K.H) L.push([1,`<b>Your interest-only period is shorter than the construction period.</b> The model keeps interest-only until handover.`]);
   L.push([0,`<b>Land tax.</b> ${ST.lt} Your own home is exempt, and the figures assume you hold the land as an individual. Land value is grown at the capital growth rate here, which is an estimate.`]);
@@ -339,7 +367,7 @@ function render(){
   $('d_state').textContent=STATES[c.st.state].name+(c.st.how==='default'?' (default)':c.st.how==='postcode'?' (postcode)':c.st.how==='unknown'?' (assumed)':''); $('d_duty').textContent=fmt(c.duty); $('d_loan').textContent=fmt(c.loan0); $('d_dep').textContent=fmt(c.deposit); $('d_cash').textContent=fmt(c.cashRequired); $('d_rent').textContent=fmt(S.weeklyRent*(52-S.vacancyWeeks));
   constr(c); tiles(c); table(c); line(c); bars(c); sens(); checks(c);
 }
-buildRail(); render();
+buildRail(); buildDrawEd(); render();
 $('vKey').onclick=()=>{allYears=false;$('vKey').setAttribute('aria-pressed','true');$('vAll').setAttribute('aria-pressed','false');render();};
 $('vAll').onclick=()=>{allYears=true;$('vAll').setAttribute('aria-pressed','true');$('vKey').setAttribute('aria-pressed','false');render();};
 </script>

@@ -7,6 +7,8 @@ Australian investment property cash flow and valuation calculator. A static web 
 - Address and state selector: stamp duty and land tax rates for NSW, VIC, QLD, SA, WA, TAS, ACT and NT (investor, individual owner)
 - New build versus established property rules (negative gearing and CGT changes from 1 July 2027)
 - Construction period for new builds: land-only interest first, then interest rising as the bank releases progress payments, with no rent or deductions until handover
+- Draw schedule: typical progress payments, or enter your own stages (month and % of the build) from your builder contract
+- "Cash to carry to handover": cash required plus the interest and costs you pay before the property can be rented
 - Exit analysis: CGT (50% discount or indexation with 30% minimum), net proceeds, IRR
 - Sensitivity tables
 
