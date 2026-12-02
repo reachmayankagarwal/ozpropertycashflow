@@ -1,0 +1,10 @@
+{
+  "name": "ozpropertycashflow",
+  "version": "1.0.0",
+  "description": "Australian investment property cash flow and valuation calculator (static web app)",
+  "private": true,
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node test/model.test.js"
+  }
+}

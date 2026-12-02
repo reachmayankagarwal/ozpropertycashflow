@@ -1,2 +1,23 @@
 # ozpropertycashflow
-AU Investment Property Cashflow Calculator App
+
+Australian investment property cash flow and valuation calculator. A static web app: no build step, no backend, nothing leaves the browser.
+
+## Features
+- 15 year projection: value, equity, loan (interest-only then P&I), indexed rent and costs, Div 40 and Div 43 depreciation, borrowing costs, tax credit, after-tax cash flow
+- Address and state selector: stamp duty and land tax rates for NSW, VIC, QLD, SA, WA, TAS, ACT and NT (investor, individual owner)
+- New build versus established property rules (negative gearing and CGT changes from 1 July 2027)
+- Exit analysis: CGT (50% discount or indexation with 30% minimum), net proceeds, IRR
+- Sensitivity tables, and an audit against the original spreadsheet
+
+## Run
+Open `index.html` in a browser, or run `npm start`.
+
+## Test
+`npm test` checks duty, land tax, state detection and the original sheet figures.
+
+## Files
+- `index.html`: UI
+- `model.js`: calculation model (also used by tests)
+
+## Caveats
+Estimates only, not tax or financial advice. Rates are for 2026-27 where available. Verify Victorian duty and land tax and Tasmanian land tax against the revenue office, and confirm everything with your accountant. Foreign buyer surcharges, trust and company land tax and concessions are not modelled.
