@@ -4,10 +4,8 @@ const DEFAULTS = {
   growth:6, infl:3.5, weeklyRent:1200, vacancyWeeks:2, landMonths:4, buildMonths:10, tenantMonths:1, landPrice:400000, lettingWeeks:1.1, relet:3,
   mgmtPct:7.7, insurance:1800, strata:0, council:1800, water:800, maint:1000, other:0, landValue:400000,
   taxRate:37, medicare:2, bcYears:5, div40First:13950, div40Decline:37.5, div43:13500,
-  exitYear:10, sellCostPct:2.5, cgtMethod:'discount', saleRate:47, cgtDiscount:50, sheetDiv40:false
+  exitYear:10, sellCostPct:2.5, cgtMethod:'discount', saleRate:47, cgtDiscount:50
 };
-const ORIGINAL = {...DEFAULTS, growth:15, ioYears:15, dutyMode:'manual', stampManual:22000, otherPurchase:0, vacancyWeeks:0,
-  lettingWeeks:0, landMonths:0, buildMonths:0, tenantMonths:0, maint:0, landValue:0, medicare:0, loanSetup:22000, saleRate:37};
 function qldDuty(v){
   const c=x=>Math.ceil(x/100);
   if(v<=5000) return 0;
@@ -234,8 +232,7 @@ function compute(i){
     const pretax=rent-repayment-expenses;
     const bc = (n>=nStart && n<nStart+i.bcYears) ? bcTotal/i.bcYears : 0;
     const k=n-nStart+1;
-    const dn=i.sheetDiv40?({5:4,10:5,15:6}[k]||k):k;
-    const d40=k>=1? i.div40First*Math.pow(1-i.div40Decline/100,dn-1)*(k===1?occ:1) : 0;
+        const d40=k>=1? i.div40First*Math.pow(1-i.div40Decline/100,k-1)*(k===1?occ:1) : 0;
     const d43=k>=1? i.div43*(k===1?occ:1) : 0; cumDiv43+=d43;
     const totalDed=interestDed+expensesDed+bc+d40+d43;
     const nett=totalDed-rent;
@@ -276,4 +273,4 @@ function compute(i){
     breakEvenPre:firstPre?firstPre.n:null, breakEvenAfter:firstAfter?firstAfter.n:null,
     exit:{year:X,sale,sellCosts,gain,taxable,cgt,method,netProceeds,totalProfit,irr,multiple:totalProfit/cashRequired}};
 }
-if(typeof module!=='undefined') module.exports={DEFAULTS,ORIGINAL,compute,qldDuty,qldLandTax,stateDuty,stateLandTax,detectState,STATES};
+if(typeof module!=='undefined') module.exports={DEFAULTS,compute,qldDuty,qldLandTax,stateDuty,stateLandTax,detectState,STATES};
