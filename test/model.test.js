@@ -40,4 +40,17 @@ console.log('all tests passed');
   const z=m.compute({...m.DEFAULTS,buildMonths:0,tenantMonths:0});
   near(z.rows[0].interest,z.loan0*0.07);
 }
+// cash to handover includes pre-handover holding costs
+{ const c=m.compute(m.DEFAULTS);
+  assert(Math.abs(c.cashToHandover-(c.cashRequired+c.construction.holding))<1e-6);
+  assert(Math.abs(c.construction.stages.reduce((a,x)=>a+x.pct,0)-100)<1e-9); }
+// custom draw schedule: later draws mean less interest; percentages are scaled to 100
+{ const a=m.compute(m.DEFAULTS).construction.interest;
+  const late=m.compute({...m.DEFAULTS,drawMode:'custom',stages:[{name:'All at end',month:14,pct:100}]}).construction;
+  assert(late.custom && late.interest<a);
+  const early=m.compute({...m.DEFAULTS,drawMode:'custom',stages:[{name:'All now',month:1,pct:50}]}).construction;
+  assert(early.interest>a && Math.abs(early.stages[0].pct-100)<1e-9);
+  // empty or zero custom schedule falls back to typical
+  const fb=m.compute({...m.DEFAULTS,drawMode:'custom',stages:[{name:'x',month:3,pct:0}]}).construction;
+  assert(!fb.custom && Math.abs(fb.interest-a)<1e-6); }
 console.log('construction tests passed');

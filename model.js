@@ -4,7 +4,7 @@ const DEFAULTS = {
   growth:6, infl:3.5, weeklyRent:1200, vacancyWeeks:2, landMonths:4, buildMonths:10, tenantMonths:1, landPrice:400000, lettingWeeks:1.1, relet:3,
   mgmtPct:7.7, insurance:1800, strata:0, council:1800, water:800, maint:1000, other:0, landValue:400000,
   taxRate:37, medicare:2, bcYears:5, div40First:13950, div40Decline:37.5, div43:13500,
-  exitYear:10, sellCostPct:2.5, cgtMethod:'discount', saleRate:47, cgtDiscount:50
+  drawMode:'auto', stages:[], exitYear:10, sellCostPct:2.5, cgtMethod:'discount', saleRate:47, cgtDiscount:50
 };
 function qldDuty(v){
   const c=x=>Math.ceil(x/100);
@@ -174,6 +174,11 @@ function stateLandTax(s,v){
 }
 // Typical progress payment stages: [position through the build, share of the build contract]
 const STAGES=[[0,0.05],[0.2,0.15],[0.4,0.20],[0.6,0.25],[0.8,0.20],[1,0.15]];
+const STAGE_NAMES=['Deposit','Base / slab','Frame','Lock-up','Fixing','Completion'];
+// Typical schedule as editable rows: month counted from settlement, pct = % of the build contract
+function autoStages(L,B){
+  return STAGES.map(([f,p],ix)=>({name:STAGE_NAMES[ix],month:L+1+Math.round(f*(Math.max(B,1)-1)),pct:Math.round(p*1000)/10}));
+}
 function compute(i){
   const N=15, g=i.growth/100, f=i.infl/100, t=(i.taxRate+i.medicare)/100;
   const est=i.ptype==='established';
@@ -194,7 +199,11 @@ function compute(i){
   const landDraw=loan0*landShare, buildLoan=loan0-landDraw;
   const draws={}; // month -> amount drawn at start of that month
   draws[1]=(draws[1]||0)+landDraw;
-  if(build) STAGES.forEach(([f,p])=>{const dm=L+1+Math.round(f*(B-1)); draws[dm]=(draws[dm]||0)+buildLoan*p;});
+  let stageList=autoStages(L,B), customUsed=false;
+  if(build && i.drawMode==='custom' && Array.isArray(i.stages) && i.stages.some(x=>(+x.pct||0)>0)){ customUsed=true; stageList=i.stages.map(x=>({name:x.name||'Stage',month:Math.min(180,Math.max(1,Math.round(+x.month||1))),pct:Math.max(0,+x.pct||0)})); }
+  const pctTotal=stageList.reduce((a,x)=>a+x.pct,0);
+  const stagesUsed=stageList.map(x=>({name:x.name,month:x.month,pct:x.pct/pctTotal*100})); // always adds to 100
+  if(build) stagesUsed.forEach(x=>{draws[x.month]=(draws[x.month]||0)+buildLoan*x.pct/100;});
   const ioM=Math.max(Math.min(i.ioYears,i.termYears)*12,H), piM=Math.max(i.termYears*12-ioM,0);
   let bal=0, pmt=0, m=0, constructionInterest=0, constructionHolding=0;
   const nStart=H>0?Math.floor(H/12)+1:1;          // first year the property is available for rent
@@ -268,9 +277,9 @@ function compute(i){
   let lo=-0.99, hi=5, irr=null;
   if(npv(lo)*npv(hi)<0){ for(let k=0;k<200;k++){const mid=(lo+hi)/2; if(npv(lo)*npv(mid)<=0) hi=mid; else lo=mid;} irr=(lo+hi)/2; }
     const firstPre=rows.find(r=>r.pretax>=0), firstAfter=rows.find(r=>r.after>=0);
-  return {rows,loan0,deposit,duty,st,construction:{on:build,L,B,H,R,landDraw,buildLoan,interest:constructionInterest,holding:constructionHolding,schedule},cashRequired,bcTotal,
+  return {rows,loan0,deposit,duty,st,construction:{on:build,L,B,H,R,landDraw,buildLoan,interest:constructionInterest,holding:constructionHolding,schedule,stages:stagesUsed,pctTotal,custom:customUsed},cashRequired,cashToHandover:cashRequired+constructionHolding,bcTotal,
     grossYield:i.weeklyRent*52/i.price*100, netYield:(()=>{const f=rows[Math.min(14,Math.ceil(R/12))];return (f.rent-f.expenses)/i.price*100;})(),
     breakEvenPre:firstPre?firstPre.n:null, breakEvenAfter:firstAfter?firstAfter.n:null,
     exit:{year:X,sale,sellCosts,gain,taxable,cgt,method,netProceeds,totalProfit,irr,multiple:totalProfit/cashRequired}};
 }
-if(typeof module!=='undefined') module.exports={DEFAULTS,compute,qldDuty,qldLandTax,stateDuty,stateLandTax,detectState,STATES};
+if(typeof module!=='undefined') module.exports={DEFAULTS,compute,qldDuty,qldLandTax,stateDuty,stateLandTax,detectState,STATES,autoStages};
