@@ -18,9 +18,10 @@ assert.strictEqual(d('44 George St Sydney 2000'),'NSW');
 assert.strictEqual(d('Canberra ACT 2601'),'ACT');
 assert.strictEqual(d('Hobart 7000'),'TAS');
 assert.strictEqual(m.detectState({address:'x',stateSel:'WA'}).state,'WA');
-// Original spreadsheet reconciles (with the sheet's Div 40 alignment)
-const r=m.compute({...m.ORIGINAL,sheetDiv40:true}).rows;
-near(r[0].value,1380000); near(r[0].weekly,57,1); near(r[9].after,9121);
+// Year 1 basics with no construction period
+const r=m.compute({...m.DEFAULTS,buildMonths:0,tenantMonths:0,vacancyWeeks:0}).rows;
+near(r[0].value,1272000); near(r[0].rent,62400); near(r[0].d40,13950); near(r[0].d43,13500);
+assert(r[1].d40<r[0].d40);
 console.log('all tests passed');
 // Construction period
 {
@@ -35,7 +36,7 @@ console.log('all tests passed');
   assert(y2.rent>0 && y2.d43>0 && y2.d43<m.DEFAULTS.div43);   // depreciation starts part way through year 2
   // established property: no construction
   assert(!m.compute({...m.DEFAULTS,ptype:'established'}).construction.on);
-  // zero build months behaves like the original model
+  // zero build months: the whole loan is drawn on day one
   const z=m.compute({...m.DEFAULTS,buildMonths:0,tenantMonths:0});
   near(z.rows[0].interest,z.loan0*0.07);
 }

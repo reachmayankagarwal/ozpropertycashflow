@@ -8,13 +8,13 @@ Australian investment property cash flow and valuation calculator. A static web 
 - New build versus established property rules (negative gearing and CGT changes from 1 July 2027)
 - Construction period for new builds: land-only interest first, then interest rising as the bank releases progress payments, with no rent or deductions until handover
 - Exit analysis: CGT (50% discount or indexation with 30% minimum), net proceeds, IRR
-- Sensitivity tables, and an audit against the original spreadsheet
+- Sensitivity tables
 
 ## Run
 Open `index.html` in a browser, or run `npm start`.
 
 ## Test
-`npm test` checks duty, land tax, state detection and the original sheet figures.
+`npm test` checks duty, land tax, state detection, construction period and year 1 figures.
 
 ## Files
 - `index.html`: UI

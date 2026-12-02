@@ -103,14 +103,13 @@ svg text{fill:var(--muted);font:11px var(--mono)}
       </section>
       <section>
         <div class="bar">
-          <div><h2>Cash flow projection</h2><p class="sub" style="margin:0">Same layout as your sheet, with the Australian tax rules applied. Negative figures are red.</p></div>
+          <div><h2>Cash flow projection</h2><p class="sub" style="margin:0">Australian tax rules applied. Negative figures are red.</p></div>
           <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-            <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="sheetD"> Show Div 40 as in original sheet</label>
             <div role="group" aria-label="Years shown"><button id="vKey" aria-pressed="true">Key years</button> <button id="vAll" aria-pressed="false">All 15 years</button></div>
           </div>
         </div>
         <div class="tw"><table id="tbl"></table></div>
-        <p class="note">Year 1 is the end of the first year of ownership, so Year 1 value already includes one year of growth, as in your sheet. Years are 12-month periods from settlement, not financial years.</p>
+        <p class="note">Year 1 is the end of the first year of ownership, so Year 1 value already includes one year of growth. Years are 12-month periods from settlement, not financial years.</p>
       </section>
       <section>
         <h2>Value, equity and cash flow</h2>
@@ -134,12 +133,6 @@ svg text{fill:var(--muted);font:11px var(--mono)}
         <h2>Australian rules applied and checks</h2>
         <p class="sub">These update as you change inputs.</p>
         <ul class="checks" id="checks"></ul>
-      </section>
-      <section>
-        <h2>Review against your sheet</h2>
-        <p class="sub">Every line of your image recalculated from its own assumptions. Table 1 shows recalculated minus image (rounded to whole dollars, 0 means it ties). Table 2 shows what changes once Div 40 sits in the right year.</p>
-        <div class="tw"><table id="au1"></table></div>
-        <div class="tw" style="margin-top:12px"><table id="au2"></table></div>
       </section>
     </main>
   </div>
@@ -198,7 +191,7 @@ function buildRail(){
     }
     for(const [id,l] of (g.d||[])) h+=`<div class="derived"><span>${l}</span><span id="${id}"></span></div>`;
   }
-  h+=`<div class="presets"><button id="resetC">Reset to Australian defaults</button><button id="resetO">Load original sheet values</button></div>`;
+  h+=`<div class="presets"><button id="resetC">Reset to Australian defaults</button></div>`;
   $('rail').innerHTML=h;
   for(const g of GROUPS) for(const [k,,u,,flag] of g.f){
     const el=$('in_'+k);
@@ -210,9 +203,8 @@ function buildRail(){
       render();
     });
   }
-  const load=P=>{Object.assign(S,P);$('sheetD').checked=false;for(const g of GROUPS)for(const [k] of g.f) if(k!=='bracket') $('in_'+k).value=S[k];render();};
+  const load=P=>{Object.assign(S,P);for(const g of GROUPS)for(const [k] of g.f) if(k!=='bracket') $('in_'+k).value=S[k];render();};
   $('resetC').onclick=()=>load(DEFAULTS);
-  $('resetO').onclick=()=>load({...ORIGINAL});
 }
 
 function constr(c){
@@ -323,7 +315,6 @@ function checks(c){
     L.push([part?1:0,`<b>${ST.name}: stamp duty is calculated on ${part?fmt(S.dutiable)+', not the full price':'the full price'}.</b> ${ST.duty} ${part?`That is only correct where you sign a separate land contract and build contract and the state charges duty on the land alone. If you sign one contract for the whole package, set the dutiable value to the full price (duty would be ${fmt(stateDuty(c.st.state,S.price))}).`:'If you sign separate land and build contracts, enter the land value as the dutiable value where your state allows it.'} Foreign purchaser surcharges and home concessions are not included.`]);
   } else L.push([0,`<b>Stamp duty is entered manually.</b> Duty is part of the property's cost base for CGT and is not deductible against rent. Switch to "Estimate from state" to use ${ST.name} rates.`]);
   L.push([0,`<b>Borrowing costs are only loan set-up fees, mortgage registration and any lender mortgage insurance.</b> They are deducted over ${S.bcYears} years (${fmt(c.bcTotal)} in total). Stamp duty is not deductible. Mortgage duty no longer applies in most states, so check your lender's quote.`]);
-  if(S.loanSetup>=15000 && S.loanSetup===c.duty) L.push([1,`<b>The deducted borrowing costs equal the stamp duty.</b> This is how your original sheet treats it, but stamp duty is a capital cost, not a deduction. Enter the real loan set-up costs.`]);
   if(S.ioYears>5) L.push([1,`<b>Interest-only for ${S.ioYears} years is unusually long.</b> Lenders commonly offer 5 years for investment loans, and sometimes longer. When it ends, repayments rise because the loan reverts to principal and interest over the remaining term. Check the sensitivity table.`]);
   else if(S.ioYears>0 && S.ioYears<15) L.push([0,`<b>Interest-only ends after year ${S.ioYears}</b>, then repayments switch to principal and interest over the remaining ${S.termYears-S.ioYears} years. The jump is visible in the projection. Only the interest part is deductible.`]);
   if(S.lvr>80 && S.lmi===0) L.push([1,`<b>Loan above 80% of value with no mortgage insurance entered.</b> Lenders usually charge LMI here. It is added to the loan and deducted over ${S.bcYears} years for an investment property.`]);
@@ -334,24 +325,9 @@ function checks(c){
   L.push([0,`<b>Land tax.</b> ${ST.lt} Your own home is exempt, and the figures assume you hold the land as an individual. Land value is grown at the capital growth rate here, which is an estimate.`]);
   L.push([0,`<b>Tax rate:</b> ${S.taxRate}% plus ${S.medicare}% Medicare levy for 2026-27. Resident rates are 15% to $45,000, 30% to $135,000, 37% to $190,000 and 45% above. The credit assumes your income stays in that bracket every year, and the rate cut to 14% from 1 July 2027 is not modelled.`]);
   L.push([0,`<b>Depreciation:</b> Div 43 is usually 2.5% of the construction cost for 40 years, and Div 40 applies to new plant and equipment in a new build (second-hand residential plant is generally not claimable). Replace both with the figures from a quantity surveyor's schedule. Div 40 here falls ${S.div40Decline}% a year from year 1.`]);
-  if(S.vacancyWeeks===0 && S.maint===0) L.push([1,`<b>No vacancy or maintenance allowance.</b> Your original sheet assumes the property is rented every week and costs nothing to maintain.`]);
+  if(S.vacancyWeeks===0 && S.maint===0) L.push([1,`<b>No vacancy or maintenance allowance.</b> This assumes the property is rented every week and costs nothing to maintain. Real properties have empty weeks and repair bills.`]);
   L.push([0,`<b>Sale figures are estimates.</b> The cost base is price plus stamp duty and purchase costs, less Div 43 claimed. ${c.exit.method==='discount'?'The 50% discount applies for assets held 12 months or more.':'Indexation uses your inflation figure, with a 30% minimum rate.'} The gain is taxed at ${S.saleRate}%, which assumes it pushes you into the top bracket. Balancing adjustments on Div 40 plant are not included.`]);
   $('checks').innerHTML=L.map(([w,t])=>`<li class="${w?'warn':''}">${t}</li>`).join('');
-}
-
-const IMG={yrs:[1,2,3,5,10,15],
- value:[1380000,1587000,1825050,2413629,4854669,9764474],equity:[420000,627000,865050,1453629,3894669,8804474],
- rent:[62400,64584,66844,71605,85045,101007],expenses:[9205,9527,9860,10563,12545,14900],pretax:[-14005,-12143,-10216,-6157,5300,18907],
- d40:[13950,8719,5449,3406,2129,1330],totalDed:[108255,103346,100410,99068,95374,96930],nett:[45855,38762,33565,27463,10329,-4076],
- taxCredit:[16966,14342,12419,10161,3822,-1508],after:[2961,2199,2203,4004,9121,17399],weekly:[57,42,42,77,175,335]};
-const AL=[['value','Property value'],['equity','Equity'],['rent','Gross rent pa'],['expenses','Property expenses'],['pretax','Pre-tax cash flow'],['d40','Div 40 allowance'],['totalDed','Total deductions'],['nett','Nett deductions'],['taxCredit','Tax credit'],['after','After-tax cash flow'],['weekly','Income per week']];
-function audit(){
-  const a=compute({...ORIGINAL,sheetDiv40:true}).rows, b=compute({...ORIGINAL}).rows;
-  const cell=d=>Math.abs(d)<=1?'<span class="pos">0</span>':`<span class="neg">${d>0?'+':''}${d.toLocaleString('en-AU')}</span>`;
-  const head=`<thead><tr><th></th>${IMG.yrs.map(y=>`<th>Year ${y}</th>`).join('')}</tr></thead>`;
-  $('au1').innerHTML=head+'<tbody>'+AL.map(([k,l])=>`<tr><td>${l}</td>${IMG.yrs.map((y,i)=>`<td>${cell(Math.round(a[y-1][k])-IMG[k][i])}</td>`).join('')}</tr>`).join('')+'</tbody>';
-  const ch=AL.filter(([k])=>['d40','totalDed','nett','taxCredit','after','weekly'].includes(k));
-  $('au2').innerHTML=head+'<tbody>'+ch.map(([k,l])=>`<tr><td>${l}: corrected vs image</td>${IMG.yrs.map((y,i)=>`<td>${cell(Math.round(b[y-1][k])-IMG[k][i])}</td>`).join('')}</tr>`).join('')+'</tbody>';
 }
 
 function render(){
@@ -363,8 +339,7 @@ function render(){
   $('d_state').textContent=STATES[c.st.state].name+(c.st.how==='default'?' (default)':c.st.how==='postcode'?' (postcode)':c.st.how==='unknown'?' (assumed)':''); $('d_duty').textContent=fmt(c.duty); $('d_loan').textContent=fmt(c.loan0); $('d_dep').textContent=fmt(c.deposit); $('d_cash').textContent=fmt(c.cashRequired); $('d_rent').textContent=fmt(S.weeklyRent*(52-S.vacancyWeeks));
   constr(c); tiles(c); table(c); line(c); bars(c); sens(); checks(c);
 }
-buildRail(); render(); audit();
-$('sheetD').addEventListener('change',e=>{S.sheetDiv40=e.target.checked;render();});
+buildRail(); render();
 $('vKey').onclick=()=>{allYears=false;$('vKey').setAttribute('aria-pressed','true');$('vAll').setAttribute('aria-pressed','false');render();};
 $('vAll').onclick=()=>{allYears=true;$('vAll').setAttribute('aria-pressed','true');$('vKey').setAttribute('aria-pressed','false');render();};
 </script>
