@@ -1,13 +1,13 @@
 const DEFAULTS = {
   price:1200000, ptype:'new', address:'', stateSel:'auto', dutyMode:'auto', dutiable:600000, stampManual:22000, otherPurchase:2500, grant:0,
   lvr:80, lmi:0, rate:7, ioYears:5, termYears:30, loanSetup:800, loanFees:0,
-  growth:6, infl:3.5, weeklyRent:1200, vacancyWeeks:2, monthsNoRent:0, lettingWeeks:1.1, relet:3,
+  growth:6, infl:3.5, weeklyRent:1200, vacancyWeeks:2, landMonths:4, buildMonths:10, tenantMonths:1, landPrice:400000, lettingWeeks:1.1, relet:3,
   mgmtPct:7.7, insurance:1800, strata:0, council:1800, water:800, maint:1000, other:0, landValue:400000,
   taxRate:37, medicare:2, bcYears:5, div40First:13950, div40Decline:37.5, div43:13500,
   exitYear:10, sellCostPct:2.5, cgtMethod:'discount', saleRate:47, cgtDiscount:50, sheetDiv40:false
 };
 const ORIGINAL = {...DEFAULTS, growth:15, ioYears:15, dutyMode:'manual', stampManual:22000, otherPurchase:0, vacancyWeeks:0,
-  lettingWeeks:0, maint:0, landValue:0, medicare:0, loanSetup:22000, saleRate:37};
+  lettingWeeks:0, landMonths:0, buildMonths:0, tenantMonths:0, maint:0, landValue:0, medicare:0, loanSetup:22000, saleRate:37};
 function qldDuty(v){
   const c=x=>Math.ceil(x/100);
   if(v<=5000) return 0;
@@ -174,6 +174,8 @@ function stateLandTax(s,v){
   }
   return 0;
 }
+// Typical progress payment stages: [position through the build, share of the build contract]
+const STAGES=[[0,0.05],[0.2,0.15],[0.4,0.20],[0.6,0.25],[0.8,0.20],[1,0.15]];
 function compute(i){
   const N=15, g=i.growth/100, f=i.infl/100, t=(i.taxRate+i.medicare)/100;
   const est=i.ptype==='established';
@@ -183,15 +185,31 @@ function compute(i){
   const deposit=i.price-i.price*i.lvr/100;
   const cashRequired=deposit+duty+i.otherPurchase-i.grant;
   const bcTotal=i.loanSetup+i.lmi;
-  const rows=[]; let bal=loan0, cumDiv43=0, cumAfter=0, pool=0;
-  const r=i.rate/100/12, ioM=Math.min(i.ioYears,i.termYears)*12, piM=Math.max(i.termYears*12-ioM,0);
-  let pmt=0, m=0;
-  const n0=Math.floor(i.monthsNoRent/12)+1;
+  const rows=[]; let cumDiv43=0, cumAfter=0, pool=0;
+  const r=i.rate/100/12;
+  // Construction phase (new builds only): land settles first, then the build is paid in stages
+  const build=!est && i.buildMonths>0;
+  const L=build?Math.max(0,Math.round(i.landMonths)):0, B=build?Math.round(i.buildMonths):0;
+  const H=L+B;                                   // handover month: property available for rent after this
+  const R=H+Math.max(0,Math.round(i.tenantMonths||0));   // rent starts after this month
+  const landShare=build?Math.min(1,Math.max(0,i.landPrice/i.price)):1;
+  const landDraw=loan0*landShare, buildLoan=loan0-landDraw;
+  const draws={}; // month -> amount drawn at start of that month
+  draws[1]=(draws[1]||0)+landDraw;
+  if(build) STAGES.forEach(([f,p])=>{const dm=L+1+Math.round(f*(B-1)); draws[dm]=(draws[dm]||0)+buildLoan*p;});
+  const ioM=Math.max(Math.min(i.ioYears,i.termYears)*12,H), piM=Math.max(i.termYears*12-ioM,0);
+  let bal=0, pmt=0, m=0, constructionInterest=0, constructionHolding=0;
+  const nStart=H>0?Math.floor(H/12)+1:1;          // first year the property is available for rent
+  const n0=Math.floor(R/12)+1;
+  const schedule=[];
   for(let n=1;n<=N;n++){
-    let interest=0, principal=0;
+    let interest=0, interestDed=0, principal=0;
     for(let k=0;k<12;k++){
       m++;
+      if(draws[m]) bal+=draws[m];
       const int=bal*r; interest+=int;
+      if(m>H) interestDed+=int; else {constructionInterest+=int;}
+      if(m<=H) schedule.push({m,bal,int,phase:m<=L?'Land only':'Building'});
       if(m>ioM && piM>0){
         if(m===ioM+1) pmt = r===0? bal/piM : bal*r/(1-Math.pow(1+r,-piM));
         const p=Math.min(pmt-int,bal); principal+=p; bal-=p;
@@ -199,20 +217,27 @@ function compute(i){
     }
     const value=i.price*Math.pow(1+g,n);
     const gf=Math.pow(1+f,n-1);
-    const frac=(12-Math.min(12,Math.max(0,i.monthsNoRent-12*(n-1))))/12;
+    const monthsIn=(from)=>Math.min(12,Math.max(0,12*n-Math.max(from,12*(n-1))));
+    const frac=monthsIn(R)/12, occ=monthsIn(H)/12;
     const rent=i.weeklyRent*(52-i.vacancyWeeks)*frac*gf;
     const mgmt=rent*i.mgmtPct/100;
     const letting=(n>=n0 && (n-n0)%Math.max(1,i.relet)===0)? i.lettingWeeks*i.weeklyRent*gf : 0;
-    const ins=i.insurance*gf, strata=i.strata*gf, council=i.council*gf, water=i.water*gf, maint=i.maint*gf, other=i.other*gf, loanFees=i.loanFees;
+    const ins=i.insurance*gf*occ, strata=i.strata*gf*occ, maint=i.maint*gf*occ, other=i.other*gf*occ;
+    const council=i.council*gf, water=i.water*gf, loanFees=i.loanFees;
     const landTax=stateLandTax(st.state,i.landValue*Math.pow(1+g,n));
     const expenses=mgmt+letting+ins+strata+council+water+maint+other+landTax+loanFees;
+    const holdCosts=(council+water+landTax+loanFees);          // land holding costs, charged all year
+    const nonDed=(interest-interestDed)+holdCosts*(1-occ);     // costs paid before the property is available for rent
+    const expensesDed=expenses-holdCosts*(1-occ);
+    constructionHolding+=nonDed;
     const repayment=interest+principal;
     const pretax=rent-repayment-expenses;
-    const bc = n<=i.bcYears ? bcTotal/i.bcYears : 0;
-    const dn=i.sheetDiv40?({5:4,10:5,15:6}[n]||n):n;
-    const d40=i.div40First*Math.pow(1-i.div40Decline/100,dn-1);
-    const d43=i.div43; cumDiv43+=d43;
-    const totalDed=interest+expenses+bc+d40+d43;
+    const bc = (n>=nStart && n<nStart+i.bcYears) ? bcTotal/i.bcYears : 0;
+    const k=n-nStart+1;
+    const dn=i.sheetDiv40?({5:4,10:5,15:6}[k]||k):k;
+    const d40=k>=1? i.div40First*Math.pow(1-i.div40Decline/100,dn-1)*(k===1?occ:1) : 0;
+    const d43=k>=1? i.div43*(k===1?occ:1) : 0; cumDiv43+=d43;
+    const totalDed=interestDed+expensesDed+bc+d40+d43;
     const nett=totalDed-rent;
     let taxCredit;
     if(!est) taxCredit=nett*t;
@@ -221,7 +246,7 @@ function compute(i){
     const after=pretax+taxCredit;
     cumAfter+=after;
     rows.push({n,value,loan:bal,equity:value-bal,lvr:bal/value*100,cumAfter,cashOnCash:after/cashRequired*100,pool,
-      rent,repayment,interest,principal,expenses,mgmt,letting,ins,strata,council,water,maint,other,landTax,loanFees,
+      rent,repayment,interest,interestDed,nonDed,occ,principal,expenses,expensesDed,mgmt,letting,ins,strata,council,water,maint,other,landTax,loanFees,
       pretax,bc,d40,d43,totalDed,nett,taxCredit,after,weekly:after/52,cumDiv43});
   }
   const X=Math.min(Math.max(Math.round(i.exitYear),1),N), x=rows[X-1];
@@ -246,8 +271,8 @@ function compute(i){
   let lo=-0.99, hi=5, irr=null;
   if(npv(lo)*npv(hi)<0){ for(let k=0;k<200;k++){const mid=(lo+hi)/2; if(npv(lo)*npv(mid)<=0) hi=mid; else lo=mid;} irr=(lo+hi)/2; }
     const firstPre=rows.find(r=>r.pretax>=0), firstAfter=rows.find(r=>r.after>=0);
-  return {rows,loan0,deposit,duty,st,cashRequired,bcTotal,
-    grossYield:i.weeklyRent*52/i.price*100, netYield:(()=>{const f=rows[Math.min(14,Math.ceil(i.monthsNoRent/12))];return (f.rent-f.expenses)/i.price*100;})(),
+  return {rows,loan0,deposit,duty,st,construction:{on:build,L,B,H,R,landDraw,buildLoan,interest:constructionInterest,holding:constructionHolding,schedule},cashRequired,bcTotal,
+    grossYield:i.weeklyRent*52/i.price*100, netYield:(()=>{const f=rows[Math.min(14,Math.ceil(R/12))];return (f.rent-f.expenses)/i.price*100;})(),
     breakEvenPre:firstPre?firstPre.n:null, breakEvenAfter:firstAfter?firstAfter.n:null,
     exit:{year:X,sale,sellCosts,gain,taxable,cgt,method,netProceeds,totalProfit,irr,multiple:totalProfit/cashRequired}};
 }
