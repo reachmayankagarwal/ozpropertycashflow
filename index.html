@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Cash Flow Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: sticky inputs rail on the left, results (tiles, projection table, charts, sensitivity, checks) on the right. */
+:root{
+  --bg:#f2f5f4; --surface:#ffffff; --ink:#14201f; --muted:#587068; --line:#d7dfdc;
+  --accent:#0b6b63; --accent-ink:#ffffff; --pos:#1a7f4b; --neg:#b3261e; --warn:#8a5a00; --warnbg:#fff4d6;
+  --c1:#0b6b63; --c2:#c27c0e; --c3:#6b7a99; --head:#e6eeec; --hl:#e9f4f2;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1615; --surface:#162120; --ink:#e5eeec; --muted:#9db1ac; --line:#2a3a37;
+  --accent:#4fc3b5; --accent-ink:#06201d; --pos:#5fd39a; --neg:#ff8f86; --warn:#f0c264; --warnbg:#2a2310;
+  --c1:#4fc3b5; --c2:#e0a23c; --c3:#8fa1c4; --head:#1d2c2a; --hl:#1b2e2c; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1615; --surface:#162120; --ink:#e5eeec; --muted:#9db1ac; --line:#2a3a37;
+  --accent:#4fc3b5; --accent-ink:#06201d; --pos:#5fd39a; --neg:#ff8f86; --warn:#f0c264; --warnbg:#2a2310;
+  --c1:#4fc3b5; --c2:#e0a23c; --c3:#8fa1c4; --head:#1d2c2a; --hl:#1b2e2c; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans)}
+.wrap{max-width:1360px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.rail{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 14px 14px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:960px){.rail{position:static;max-height:none}}
+.rail h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px;font-weight:600}
+.field{display:grid;grid-template-columns:1fr 128px;gap:8px;align-items:center;padding:4px 0}
+.field label{font-size:13px}
+.inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;background:var(--bg);overflow:hidden}
+.inp:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.inp span{padding:0 7px;color:var(--muted);font:12px var(--mono)}
+.inp input,.inp select{width:100%;min-width:0;border:0;background:transparent;color:var(--ink);font:13px var(--mono);padding:6px 6px;text-align:right}
+.inp input:focus,.inp select:focus{outline:none}
+.inp select{text-align:left}
+.derived{font:12px var(--mono);color:var(--muted);padding:2px 0 4px;display:flex;justify-content:space-between}
+button{font:500 13px var(--sans);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font:500 22px var(--mono);margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .s{font-size:12px;color:var(--muted);margin-top:2px}
+.neg{color:var(--neg)} .pos{color:var(--pos)}
+section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+section>h2{font-size:15px;margin:0 0 2px;font-weight:600}
+section>p.sub{margin:0 0 10px;color:var(--muted);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font:13px var(--mono);font-variant-numeric:tabular-nums}
+th,td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface);font-family:var(--sans);min-width:190px;z-index:1}
+thead th{background:var(--head);font-family:var(--sans);font-weight:600}
+thead th:first-child{background:var(--head)}
+tr.sec td{background:var(--head);font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr.tot td{font-weight:600;background:var(--hl)}
+tr.tot td:first-child{background:var(--hl)}
+tr.sub td:first-child{padding-left:22px;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.chart h3{font-size:13px;margin:0 0 4px;font-weight:600}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font:11px var(--mono)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.checks li{border-left:3px solid var(--line);padding:6px 10px;font-size:13px;background:var(--bg);border-radius:0 6px 6px 0}
+.checks li.warn{border-color:var(--warn);background:var(--warnbg)}
+.checks li b{font-weight:600}
+.hl td{background:var(--hl)}
+.field.hide{display:none}
+.presets{display:grid;gap:6px;margin-top:14px}
+.inp select:disabled{opacity:.6} .hl td:first-child{background:var(--hl)}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Property Cash Flow Calculator</h1>
+    <p>Australian investment property, 15-year projection. Rules as at December 2026. Estimates only, not tax or financial advice.</p>
+  </header>
+  <div class="grid">
+    <aside class="rail" aria-label="Assumptions" id="rail"></aside>
+    <main>
+      <div class="tiles" id="tiles"></div>
+      <section>
+        <div class="bar">
+          <div><h2>Cash flow projection</h2><p class="sub" style="margin:0">Same layout as your sheet, with the Australian tax rules applied. Negative figures are red.</p></div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+            <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="sheetD"> Show Div 40 as in original sheet</label>
+            <div role="group" aria-label="Years shown"><button id="vKey" aria-pressed="true">Key years</button> <button id="vAll" aria-pressed="false">All 15 years</button></div>
+          </div>
+        </div>
+        <div class="tw"><table id="tbl"></table></div>
+        <p class="note">Year 1 is the end of the first year of ownership, so Year 1 value already includes one year of growth, as in your sheet. Years are 12-month periods from settlement, not financial years.</p>
+      </section>
+      <section>
+        <h2>Value, equity and cash flow</h2>
+        <p class="sub">Property value, loan balance and equity by year, and what you receive or pay each week after tax.</p>
+        <div class="charts">
+          <div class="chart"><h3>Value, loan and equity ($)</h3><div id="c1"></div>
+            <div class="legend"><span><i style="background:var(--c1)"></i>Property value</span><span><i style="background:var(--c2)"></i>Equity</span><span><i style="background:var(--c3)"></i>Loan balance</span></div></div>
+          <div class="chart"><h3>After-tax cash flow per week ($)</h3><div id="c2"></div>
+            <div class="legend"><span><i style="background:var(--pos)"></i>Positive</span><span><i style="background:var(--neg)"></i>Negative</span></div></div>
+        </div>
+      </section>
+      <section>
+        <h2>Sensitivity</h2>
+        <p class="sub">Everything else held at your current assumptions. Exit figures use the exit year set on the left.</p>
+        <div class="bar"><h3 style="font-size:13px;margin:0">If capital growth is different</h3></div>
+        <div class="tw"><table id="sg"></table></div>
+        <div class="bar" style="margin-top:14px"><h3 style="font-size:13px;margin:0">If the interest rate is different</h3></div>
+        <div class="tw"><table id="sr"></table></div>
+      </section>
+      <section>
+        <h2>Australian rules applied and checks</h2>
+        <p class="sub">These update as you change inputs.</p>
+        <ul class="checks" id="checks"></ul>
+      </section>
+      <section>
+        <h2>Review against your sheet</h2>
+        <p class="sub">Every line of your image recalculated from its own assumptions. Table 1 shows recalculated minus image (rounded to whole dollars, 0 means it ties). Table 2 shows what changes once Div 40 sits in the right year.</p>
+        <div class="tw"><table id="au1"></table></div>
+        <div class="tw" style="margin-top:12px"><table id="au2"></table></div>
+      </section>
+    </main>
+  </div>
+</div>
+<script src="model.js"></script>
+<script>
+const SEL={
+ ptype:[['new','New build (house and land, new dwelling)'],['established','Established, bought after 12 May 2026']],
+ stateSel:[['auto','Auto from address'],['NSW','New South Wales'],['VIC','Victoria'],['QLD','Queensland'],['SA','South Australia'],['WA','Western Australia'],['TAS','Tasmania'],['ACT','Australian Capital Territory'],['NT','Northern Territory']],
+ dutyMode:[['auto','Estimate from state'],['manual','Enter manually']],
+ cgtMethod:[['discount','50% discount'],['index','Indexation + 30% minimum']],
+ bracket:[['','Choose to set rate'],['0','$0 to $18,200'],['15','$18,201 to $45,000'],['30','$45,001 to $135,000'],['37','$135,001 to $190,000'],['45','Over $190,000']],
+ exitYear:Array.from({length:15},(_,i)=>[String(i+1),'Year '+(i+1)])
+};
+const GROUPS=[
+ {t:'Property & purchase',f:[
+  ['address','Property address (state or postcode)','txt'],['stateSel','State or territory','sel'],['price','Purchase price','$',10000],['ptype','Property type','sel'],['dutyMode','Stamp duty','sel'],['dutiable','Dutiable value (land only if separate contracts)','$',10000],['stampManual','Stamp duty amount','$',500],
+  ['otherPurchase','Legal, registration, other costs','$',500],['grant','Government grant','$',500]],
+  d:[['d_state','Rates applied for'],['d_duty','Stamp duty used']]},
+ {t:'Loan',f:[
+  ['lvr','Loan to value ratio','%',1],['lmi','Lender mortgage insurance','$',500],['rate','Interest rate','%',0.05],['ioYears','Interest-only years','yrs',1],['termYears','Loan term','yrs',1],
+  ['loanSetup','Loan set-up & mortgage registration','$',100],['loanFees','Loan account fees pa','$',50]],
+  d:[['d_loan','Loan'],['d_dep','Deposit'],['d_cash','Cash required']]},
+ {t:'Growth & rent',f:[
+  ['growth','Capital growth pa','%',0.5],['infl','Inflation (rent, costs, CPI)','%',0.1],['weeklyRent','Weekly rent','$',10],['vacancyWeeks','Vacancy (weeks pa)','wks',1],
+  ['monthsNoRent','Months before rent starts','mths',1],['lettingWeeks','Letting fee (weeks of rent)','wks',0.1],['relet','New tenant every','yrs',1]],
+  d:[['d_rent','Gross rent pa (full year)']]},
+ {t:'Property expenses (pa)',f:[
+  ['mgmtPct','Rental management (% of rent)','%',0.1],['insurance','Landlord insurance','$',50],['strata','Strata','$',50],['council','Council rates','$',50],['water','Water rates','$',50],
+  ['maint','Maintenance & repairs','$',100],['other','Other expenses','$',100],['landValue','Taxable land value, all your land in this state','$',10000]]},
+ {t:'Tax & depreciation',f:[
+  ['bracket','Your taxable income (sets rate)','sel'],['taxRate','Marginal tax rate','%',1],['medicare','Medicare levy','%',0.5],['bcYears','Borrowing costs spread over','yrs',1],
+  ['div40First','Div 40 plant, year 1','$',100],['div40Decline','Div 40 yearly decline','%',0.5],['div43','Div 43 building, per year','$',100]]},
+ {t:'If you sell',f:[
+  ['exitYear','Exit year','sel',0,'num'],['sellCostPct','Selling costs','%',0.1],['cgtMethod','CGT method','sel'],['saleRate','Tax rate on the gain (incl. Medicare)','%',1]]}
+];
+const S={...DEFAULTS}; let allYears=false;
+const $=id=>document.getElementById(id);
+const fmt=n=>{const r=Math.round(n);return (r<0?'-':'')+'$'+Math.abs(r).toLocaleString('en-AU')};
+const num=(n,cls=true)=>`<span class="${cls&&n<-0.5?'neg':''}">${fmt(n)}</span>`;
+const pct=(n,d=1)=>n.toFixed(d)+'%';
+
+function buildRail(){
+  let h='';
+  for(const g of GROUPS){
+    h+=`<h2>${g.t}</h2>`;
+    for(const [k,l,u,st] of g.f){
+      if(u==='sel'){
+        h+=`<div class="field" id="row_${k}"><label for="in_${k}">${l}</label><div class="inp"><select id="in_${k}">${SEL[k].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></div></div>`;
+      } else if(u==='txt'){
+        h+=`<div class="field" id="row_${k}"><label for="in_${k}">${l}</label><div class="inp"><input id="in_${k}" type="text" autocomplete="off" placeholder="e.g. 12 Smith St, Joyner QLD 4500" style="width:100%;text-align:left"></div></div>`;
+      } else {
+        const pre=u==='$'?'<span>$</span>':''; const suf=u==='$'?'':`<span>${u}</span>`;
+        h+=`<div class="field" id="row_${k}"><label for="in_${k}">${l}</label><div class="inp">${pre}<input id="in_${k}" type="number" inputmode="decimal" step="${st}" min="0"${k==='lvr'?' max="100"':''}>${suf}</div></div>`;
+      }
+    }
+    for(const [id,l] of (g.d||[])) h+=`<div class="derived"><span>${l}</span><span id="${id}"></span></div>`;
+  }
+  h+=`<div class="presets"><button id="resetC">Reset to Australian defaults</button><button id="resetO">Load original sheet values</button></div>`;
+  $('rail').innerHTML=h;
+  for(const g of GROUPS) for(const [k,,u,,flag] of g.f){
+    const el=$('in_'+k);
+    if(k!=='bracket') el.value=S[k];
+    el.addEventListener('input',()=>{
+      if(k==='bracket'){ if(el.value!==''){S.taxRate=parseFloat(el.value);$('in_taxRate').value=S.taxRate;} render(); return; }
+      if(u==='sel'||u==='txt') S[k]=(k==='exitYear')?parseFloat(el.value):el.value;
+      else {const v=parseFloat(el.value); S[k]=isNaN(v)?0:v;}
+      render();
+    });
+  }
+  const load=P=>{Object.assign(S,P);$('sheetD').checked=false;for(const g of GROUPS)for(const [k] of g.f) if(k!=='bracket') $('in_'+k).value=S[k];render();};
+  $('resetC').onclick=()=>load(DEFAULTS);
+  $('resetO').onclick=()=>load({...ORIGINAL});
+}
+
+function tiles(c){
+  const y1=c.rows[0], e=c.exit;
+  const methodTxt=e.method==='discount'?'50% discount':'indexation, 30% minimum';
+  const T=[
+   ['Cash required',fmt(c.cashRequired),`Deposit ${fmt(c.deposit)} + stamp duty ${fmt(c.duty)}${S.otherPurchase?' + costs '+fmt(S.otherPurchase):''}${S.grant?' - grant':''}`],
+   ['Year 1 after tax, per week',`<span class="${y1.weekly<0?'neg':'pos'}">${fmt(y1.weekly)}</span>`,`Before tax ${fmt(y1.pretax/52)} per week`],
+   ['Gross / net yield',`${pct(c.grossYield,2)} / ${pct(c.netYield,2)}`,'Full-rent year, on purchase price'],
+   ['Pre-tax cash flow positive',c.breakEvenPre?`Year ${c.breakEvenPre}`:'Not in 15 yrs',c.breakEvenAfter?`After tax from year ${c.breakEvenAfter}`:'Before tax; never positive after tax'],
+   [`Equity, year ${e.year}`,fmt(c.rows[e.year-1].equity),`Value ${fmt(e.sale)} less loan ${fmt(c.rows[e.year-1].loan)}`],
+   [`Sell in year ${e.year}: net proceeds`,fmt(e.netProceeds),`After selling costs ${fmt(e.sellCosts)} and CGT ${fmt(e.cgt)} (${methodTxt})`],
+   ['Annual return (IRR)',e.irr==null?'n/a':pct(e.irr*100),`Profit ${fmt(e.totalProfit)}, ${e.multiple.toFixed(1)}x cash invested`]
+  ];
+  $('tiles').innerHTML=T.map(([k,v,s])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+}
+
+function table(c){
+  const yrs=allYears?c.rows.map(r=>r.n):[1,2,3,5,10,15];
+  const R=yrs.map(n=>c.rows[n-1]);
+  const est=S.ptype==='established';
+  const head=`<thead><tr><th></th>${R.map(r=>`<th>Year ${r.n}</th>`).join('')}</tr></thead>`;
+  const row=(label,key,cls='',fn)=>`<tr class="${cls}"><td>${label}</td>${R.map(r=>`<td>${fn?fn(r):num(r[key])}</td>`).join('')}</tr>`;
+  const sec=t=>`<tr class="sec"><td colspan="${R.length+1}">${t}</td></tr>`;
+  const body=[
+   row('Property value','value'),row('Loan balance','loan','sub'),row('Equity','equity','tot'),row('Loan to value ratio','lvr','sub',r=>pct(r.lvr)),
+   row('Gross rent pa','rent','tot'),
+   sec('Cash deductions'),
+   row('Loan repayment','repayment'),row('Interest','interest','sub'),row('Property expenses','expenses'),
+   row('Rental management','mgmt','sub'),row('Letting fees','letting','sub'),row('Landlord insurance','ins','sub'),row('Strata','strata','sub'),row('Council rates','council','sub'),row('Water rates','water','sub'),
+   row('Maintenance & repairs','maint','sub'),row('Land tax ('+c.st.state+')','landTax','sub'),row('Other and loan fees','other','sub',r=>num(r.other+r.loanFees)),
+   row('Pre-tax cash flow','pretax','tot'),
+   sec('Non-cash deductions'),
+   row('Borrowing costs (set-up, LMI)','bc'),row('Div 40 allowance, plant & fittings','d40'),row('Div 43 capital works','d43'),
+   row('Total deductions','totalDed','tot'),row('Nett deductions (total less rent)','nett','tot'),
+   sec('Tax'),
+   row(est?`Tax credit at ${S.taxRate+S.medicare}% (losses quarantined)`:`Tax credit at ${S.taxRate+S.medicare}%`,'taxCredit'),
+   ...(est?[row('Quarantined losses carried forward','pool','sub')]:[]),
+   row('After-tax cash flow','after','tot'),row('Income per week','weekly','tot'),
+   sec('Returns'),row('Cumulative after-tax cash flow','cumAfter'),row('Cash-on-cash return (after tax)','cashOnCash','',r=>`<span class="${r.cashOnCash<0?'neg':''}">${pct(r.cashOnCash)}</span>`)
+  ].join('');
+  $('tbl').innerHTML=head+`<tbody>${body}</tbody>`;
+}
+
+function line(c){
+  const W=520,H=280,L=62,B=26,T=10,Rr=10, rows=c.rows;
+  const max=Math.max(...rows.map(r=>r.value));
+  const nice=v=>{const p=Math.pow(10,Math.floor(Math.log10(v)));return Math.ceil(v/p*2)/2*p;};
+  const top=nice(max), x=n=>L+(n-1)/14*(W-L-Rr), y=v=>T+(1-v/top)*(H-T-B);
+  const fm=v=>v>=1e6?'$'+(v/1e6).toFixed(v%1e6?1:0)+'m':'$'+Math.round(v/1e3)+'k';
+  let g='';
+  for(let i=0;i<=4;i++){const v=top*i/4;g+=`<line x1="${L}" x2="${W-Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${fm(v)}</text>`;}
+  for(const n of [1,5,10,15]) g+=`<text x="${x(n)}" y="${H-8}" text-anchor="middle">Yr ${n}</text>`;
+  const path=(k,col)=>`<polyline fill="none" stroke="${col}" stroke-width="2.2" points="${rows.map(r=>x(r.n)+','+y(r[k])).join(' ')}"/>`;
+  const last=rows[14];
+  const dot=(k,col)=>`<circle cx="${x(15)}" cy="${y(last[k])}" r="3.5" fill="${col}"/>`;
+  $('c1').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Property value, equity and loan balance over 15 years">${g}${path('loan','var(--c3)')}${path('equity','var(--c2)')}${path('value','var(--c1)')}${dot('value','var(--c1)')}${dot('equity','var(--c2)')}${dot('loan','var(--c3)')}<text x="${x(15)}" y="${y(last.value)-8}" text-anchor="end">${fm(last.value)}</text></svg>`;
+}
+function bars(c){
+  const W=520,H=280,L=62,B=26,T=14,Rr=10, rows=c.rows;
+  const vals=rows.map(r=>r.weekly), mx=Math.max(50,...vals), mn=Math.min(0,...vals);
+  const step=v=>{const p=Math.pow(10,Math.floor(Math.log10(v||1)));return Math.ceil(v/p*2)/2*p;};
+  const hi=step(mx), lo=mn<0?-step(-mn):0, y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const bw=(W-L-Rr)/15, x=i=>L+i*bw;
+  let g='';
+  for(const v of [lo,(lo+hi)/2,hi,0]){g+=`<line x1="${L}" x2="${W-Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v<0?'-':''}$${Math.abs(Math.round(v))}</text>`;}
+  let b='';
+  rows.forEach((r,i)=>{const v=r.weekly,y0=y(0),y1=y(v);b+=`<rect x="${x(i)+3}" y="${Math.min(y0,y1)}" width="${bw-6}" height="${Math.max(Math.abs(y1-y0),1)}" rx="2" fill="${v<0?'var(--neg)':'var(--pos)'}"><title>Year ${r.n}: ${fmt(v)} per week</title></rect>`;});
+  for(const n of [1,5,10,15]) g+=`<text x="${x(n-1)+bw/2}" y="${H-8}" text-anchor="middle">Yr ${n}</text>`;
+  $('c2').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="After-tax cash flow per week by year">${g}<line x1="${L}" x2="${W-Rr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)"/>${b}</svg>`;
+}
+
+function sens(){
+  const gs=[0,3,5,7,10,15]; if(!gs.includes(S.growth)) gs.push(S.growth); gs.sort((a,b)=>a-b);
+  let h=`<thead><tr><th>Capital growth pa</th><th>Value, yr ${S.exitYear}</th><th>Equity, yr ${S.exitYear}</th><th>Net proceeds if sold</th><th>Annual return (IRR)</th></tr></thead><tbody>`;
+  for(const g of gs){const c=compute({...S,growth:g}),e=c.exit,r=c.rows[e.year-1];
+    h+=`<tr class="${g===S.growth?'hl':''}"><td>${g}%${g===S.growth?' (current)':''}</td><td>${fmt(r.value)}</td><td>${num(r.equity)}</td><td>${num(e.netProceeds)}</td><td>${e.irr==null?'n/a':`<span class="${e.irr<0?'neg':''}">${pct(e.irr*100)}</span>`}</td></tr>`;}
+  $('sg').innerHTML=h+'</tbody>';
+  const rs=[5.5,6,6.5,7,7.5,8,9]; if(!rs.includes(S.rate)) rs.push(S.rate); rs.sort((a,b)=>a-b);
+  let k=`<thead><tr><th>Interest rate</th><th>Year 1 before tax / wk</th><th>Year 1 after tax / wk</th><th>Year 5 after tax / wk</th><th>Year 10 after tax / wk</th></tr></thead><tbody>`;
+  for(const r of rs){const c=compute({...S,rate:r}),R=c.rows;
+    k+=`<tr class="${r===S.rate?'hl':''}"><td>${r}%${r===S.rate?' (current)':''}</td><td>${num(R[0].pretax/52)}</td><td>${num(R[0].weekly)}</td><td>${num(R[4].weekly)}</td><td>${num(R[9].weekly)}</td></tr>`;}
+  $('sr').innerHTML=k+'</tbody>';
+}
+
+function checks(c){
+  const L=[], r15=c.rows[14], mult=r15.value/S.price, est=S.ptype==='established';
+  if(est) L.push([1,`<b>Established property bought after 12 May 2026: losses are quarantined.</b> From 1 July 2027 (Treasury Laws Amendment (Tax Reform No. 1) Act 2026) a rental loss can no longer offset salary or other non-property income. It carries forward against future rental profit and residential capital gains. This calculator applies that from year 1, and ignores the short interim period before 30 June 2027. The 50% CGT discount is also replaced by cost base indexation and a 30% minimum tax on gains from 1 July 2027.`]);
+  else L.push([0,`<b>New build: negative gearing continues and the 50% CGT discount stays available.</b> New residential dwellings are exempt from the 2027 loss quarantining and may keep the discount or elect indexation. What counts as new, and how long a dwelling stays new, depends on the legislation and ministerial determinations that are still being finalised (the Budget said a home first owned by the builder must not have been previously sold or sat unoccupied for more than 12 months, and a draft would allow up to 24 months). Buying land and building a new home yourself should clearly qualify, but confirm with your accountant.`]);
+  if(S.growth>8) L.push([1,`<b>Capital growth of ${S.growth}% a year compounds to ${fmt(r15.value)} by year 15, ${mult.toFixed(1)}x today's value.</b> Sustained double-digit growth for 15 years is far above long-run averages. Read the sensitivity table for lower rates.`]);
+  const ST=STATES[c.st.state];
+  if(c.st.note) L.push([1,`<b>Address check:</b> ${c.st.note}`]);
+  if(S.dutyMode==='auto'){
+    const part=S.dutiable<S.price;
+    L.push([part?1:0,`<b>${ST.name}: stamp duty is calculated on ${part?fmt(S.dutiable)+', not the full price':'the full price'}.</b> ${ST.duty} ${part?`That is only correct where you sign a separate land contract and build contract and the state charges duty on the land alone. If you sign one contract for the whole package, set the dutiable value to the full price (duty would be ${fmt(stateDuty(c.st.state,S.price))}).`:'If you sign separate land and build contracts, enter the land value as the dutiable value where your state allows it.'} Foreign purchaser surcharges and home concessions are not included.`]);
+  } else L.push([0,`<b>Stamp duty is entered manually.</b> Duty is part of the property's cost base for CGT and is not deductible against rent. Switch to "Estimate from state" to use ${ST.name} rates.`]);
+  L.push([0,`<b>Borrowing costs are only loan set-up fees, mortgage registration and any lender mortgage insurance.</b> They are deducted over ${S.bcYears} years (${fmt(c.bcTotal)} in total). Stamp duty is not deductible. Mortgage duty no longer applies in most states, so check your lender's quote.`]);
+  if(S.loanSetup>=15000 && S.loanSetup===c.duty) L.push([1,`<b>The deducted borrowing costs equal the stamp duty.</b> This is how your original sheet treats it, but stamp duty is a capital cost, not a deduction. Enter the real loan set-up costs.`]);
+  if(S.ioYears>5) L.push([1,`<b>Interest-only for ${S.ioYears} years is unusually long.</b> Lenders commonly offer 5 years for investment loans, and sometimes longer. When it ends, repayments rise because the loan reverts to principal and interest over the remaining term. Check the sensitivity table.`]);
+  else if(S.ioYears>0 && S.ioYears<15) L.push([0,`<b>Interest-only ends after year ${S.ioYears}</b>, then repayments switch to principal and interest over the remaining ${S.termYears-S.ioYears} years. The jump is visible in the projection. Only the interest part is deductible.`]);
+  if(S.lvr>80 && S.lmi===0) L.push([1,`<b>Loan above 80% of value with no mortgage insurance entered.</b> Lenders usually charge LMI here. It is added to the loan and deducted over ${S.bcYears} years for an investment property.`]);
+  if(S.monthsNoRent>0) L.push([0,`<b>No rent for the first ${S.monthsNoRent} months.</b> Interest, rates, insurance and water are still charged in full, which is conservative if the loan is drawn progressively during construction.`]);
+  else L.push([0,`<b>Rent starts on day one.</b> For a house and land package that is not built yet, set "Months before rent starts" to the time to completion plus letting.`]);
+  L.push([0,`<b>Land tax.</b> ${ST.lt} Your own home is exempt, and the figures assume you hold the land as an individual. Land value is grown at the capital growth rate here, which is an estimate.`]);
+  L.push([0,`<b>Tax rate:</b> ${S.taxRate}% plus ${S.medicare}% Medicare levy for 2026-27. Resident rates are 15% to $45,000, 30% to $135,000, 37% to $190,000 and 45% above. The credit assumes your income stays in that bracket every year, and the rate cut to 14% from 1 July 2027 is not modelled.`]);
+  L.push([0,`<b>Depreciation:</b> Div 43 is usually 2.5% of the construction cost for 40 years, and Div 40 applies to new plant and equipment in a new build (second-hand residential plant is generally not claimable). Replace both with the figures from a quantity surveyor's schedule. Div 40 here falls ${S.div40Decline}% a year from year 1.`]);
+  if(S.vacancyWeeks===0 && S.maint===0) L.push([1,`<b>No vacancy or maintenance allowance.</b> Your original sheet assumes the property is rented every week and costs nothing to maintain.`]);
+  L.push([0,`<b>Sale figures are estimates.</b> The cost base is price plus stamp duty and purchase costs, less Div 43 claimed. ${c.exit.method==='discount'?'The 50% discount applies for assets held 12 months or more.':'Indexation uses your inflation figure, with a 30% minimum rate.'} The gain is taxed at ${S.saleRate}%, which assumes it pushes you into the top bracket. Balancing adjustments on Div 40 plant are not included.`]);
+  $('checks').innerHTML=L.map(([w,t])=>`<li class="${w?'warn':''}">${t}</li>`).join('');
+}
+
+const IMG={yrs:[1,2,3,5,10,15],
+ value:[1380000,1587000,1825050,2413629,4854669,9764474],equity:[420000,627000,865050,1453629,3894669,8804474],
+ rent:[62400,64584,66844,71605,85045,101007],expenses:[9205,9527,9860,10563,12545,14900],pretax:[-14005,-12143,-10216,-6157,5300,18907],
+ d40:[13950,8719,5449,3406,2129,1330],totalDed:[108255,103346,100410,99068,95374,96930],nett:[45855,38762,33565,27463,10329,-4076],
+ taxCredit:[16966,14342,12419,10161,3822,-1508],after:[2961,2199,2203,4004,9121,17399],weekly:[57,42,42,77,175,335]};
+const AL=[['value','Property value'],['equity','Equity'],['rent','Gross rent pa'],['expenses','Property expenses'],['pretax','Pre-tax cash flow'],['d40','Div 40 allowance'],['totalDed','Total deductions'],['nett','Nett deductions'],['taxCredit','Tax credit'],['after','After-tax cash flow'],['weekly','Income per week']];
+function audit(){
+  const a=compute({...ORIGINAL,sheetDiv40:true}).rows, b=compute({...ORIGINAL}).rows;
+  const cell=d=>Math.abs(d)<=1?'<span class="pos">0</span>':`<span class="neg">${d>0?'+':''}${d.toLocaleString('en-AU')}</span>`;
+  const head=`<thead><tr><th></th>${IMG.yrs.map(y=>`<th>Year ${y}</th>`).join('')}</tr></thead>`;
+  $('au1').innerHTML=head+'<tbody>'+AL.map(([k,l])=>`<tr><td>${l}</td>${IMG.yrs.map((y,i)=>`<td>${cell(Math.round(a[y-1][k])-IMG[k][i])}</td>`).join('')}</tr>`).join('')+'</tbody>';
+  const ch=AL.filter(([k])=>['d40','totalDed','nett','taxCredit','after','weekly'].includes(k));
+  $('au2').innerHTML=head+'<tbody>'+ch.map(([k,l])=>`<tr><td>${l}: corrected vs image</td>${IMG.yrs.map((y,i)=>`<td>${cell(Math.round(b[y-1][k])-IMG[k][i])}</td>`).join('')}</tr>`).join('')+'</tbody>';
+}
+
+function render(){
+  const c=compute(S);
+  const est=S.ptype==='established';
+  $('row_dutiable').classList.toggle('hide',S.dutyMode!=='auto');
+  $('row_stampManual').classList.toggle('hide',S.dutyMode!=='manual');
+  const cg=$('in_cgtMethod'); cg.disabled=est; cg.value=est?'index':S.cgtMethod;
+  $('d_state').textContent=STATES[c.st.state].name+(c.st.how==='default'?' (default)':c.st.how==='postcode'?' (postcode)':c.st.how==='unknown'?' (assumed)':''); $('d_duty').textContent=fmt(c.duty); $('d_loan').textContent=fmt(c.loan0); $('d_dep').textContent=fmt(c.deposit); $('d_cash').textContent=fmt(c.cashRequired); $('d_rent').textContent=fmt(S.weeklyRent*(52-S.vacancyWeeks));
+  tiles(c); table(c); line(c); bars(c); sens(); checks(c);
+}
+buildRail(); render(); audit();
+$('sheetD').addEventListener('change',e=>{S.sheetDiv40=e.target.checked;render();});
+$('vKey').onclick=()=>{allYears=false;$('vKey').setAttribute('aria-pressed','true');$('vAll').setAttribute('aria-pressed','false');render();};
+$('vAll').onclick=()=>{allYears=true;$('vAll').setAttribute('aria-pressed','true');$('vKey').setAttribute('aria-pressed','false');render();};
+</script>
+</body>
+</html>
